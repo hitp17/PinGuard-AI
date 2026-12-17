@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PinGuard AI - SOC Investigation Console</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased selection:bg-rose-500 selection:text-white">
+
+  <!-- Background Ambient Glow -->
+  <div class="fixed inset-0 pointer-events-none overflow-hidden z-0">
+    <div class="absolute -top-40 -left-40 w-96 h-96 bg-rose-900/20 rounded-full blur-3xl"></div>
+    <div class="absolute top-1/3 -right-40 w-96 h-96 bg-indigo-900/15 rounded-full blur-3xl"></div>
+  </div>
+
+  <!-- Top Navigation Bar -->
+  <header class="border-b border-slate-800/80 bg-slate-900/70 backdrop-blur-md sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      
+      <!-- Brand & Title -->
+      <div class="flex items-center space-x-3.5">
+        <div class="h-10 w-10 bg-gradient-to-br from-rose-500 to-rose-700 rounded-xl flex items-center justify-center shadow-lg shadow-rose-950/50 border border-rose-400/30">
+          <i class="fa-solid fa-shield-halved text-white text-xl"></i>
+        </div>
+        <div>
+          <h1 class="font-extrabold text-lg leading-tight tracking-wide flex items-center gap-2">
+            PinGuard 
+          </h1>
+          <p class="text-xs text-slate-400 font-medium">Multimodal Pinterest Threat Intelligence Platform</p>
+        </div>
+      </div>
+
+      <!-- Telemetry Status Badges -->
+      <div class="flex items-center space-x-4 text-xs font-mono">
+        <div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-950/80 border border-slate-800">
+          <span class="relative flex h-2 w-2">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+          </span>
+          <span class="text-slate-300">API Connected</span>
+        </div>
+        <span class="hidden sm:inline text-slate-700">|</span>
+        <span class="hidden sm:inline px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 text-slate-400">
+          Engine: <span class="text-slate-200">v1.4.0</span>
+        </span>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    
+    <!-- Pin Input Section -->
+    <section class="bg-slate-900/60 border border-slate-800/80 backdrop-blur-md rounded-2xl p-6 shadow-2xl relative overflow-hidden">
+      <div class="max-w-3xl">
+        <h2 class="text-base font-bold text-white mb-1.5 flex items-center gap-2.5">
+          <i class="fa-solid fa-magnifying-glass text-rose-500 text-sm"></i> Ingest &amp; Inspect Target Pin
+        </h2>
+        <p class="text-xs text-slate-400 mb-5 leading-relaxed">
+          Submit a Pinterest Pin URL or outbound destination link. The pipeline executes OCR, RoBERTa NLP scanning, WHOIS/SSL checks, brand logo verification, dynamic landing page sandboxing, and MITRE ATT&amp;CK correlation.
+        </p>
+        <form id="scanForm" class="flex flex-col sm:flex-row gap-3">
+          <div class="relative flex-1 w-full">
+            <i class="fa-solid fa-link absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"></i>
+            <input 
+              type="url" 
+              id="pinUrlInput" 
+              required
+              placeholder="Paste Pinterest Pin URL or direct suspicious web link..." 
+              class="w-full pl-11 pr-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-rose-500 text-sm shadow-inner"
+            />
+          </div>
+          <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+            <button 
+              id="scanBtn" 
+              type="submit" 
+              class="flex-1 sm:flex-none px-6 py-3 bg-rose-600 hover:bg-rose-500 text-white font-semibold text-sm rounded-xl shadow-lg shadow-rose-950/40 flex items-center justify-center gap-2 transition cursor-pointer"
+            >
+              <i class="fa-solid fa-bolt"></i>
+              <span>Scan Target</span>
+            </button>
+            <button 
+              id="clearBtn" 
+              type="button" 
+              onclick="clearDashboard()" 
+              class="px-4 py-3 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white font-medium text-sm rounded-xl flex items-center justify-center gap-2 transition cursor-pointer"
+            >
+              <i class="fa-solid fa-rotate-left"></i>
+              <span>Clear</span>
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Loading State Overlay -->
+      <div id="loadingBox" class="hidden mt-6 pt-6 border-t border-slate-800/80">
+        <div class="flex items-center space-x-3.5 bg-slate-950/50 p-4 rounded-xl border border-slate-800/50">
+          <div class="w-5 h-5 border-2 border-rose-500 border-t-transparent rounded-full animate-spin"></div>
+          <p id="loadingStatusText" class="text-xs text-slate-300 font-mono">
+            Executing headless browser sandbox, taking viewport screenshot &amp; parsing DOM forms...
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Error Banner -->
+    <div id="errorBanner" class="hidden bg-rose-950/40 border border-rose-800/80 text-rose-300 px-4 py-3.5 rounded-xl text-xs sm:text-sm flex items-center gap-3 shadow-lg">
+      <i class="fa-solid fa-circle-exclamation text-rose-400 text-lg"></i>
+      <span id="errorMessage">An error occurred during target analysis.</span>
+    </div>
+
+    <!-- Results Workspace -->
+    <div id="resultsWorkspace" class="hidden space-y-8">
+      
+      <!-- High Level Verdict Row -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        
+        <!-- Score Card -->
+        <div class="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-5 flex flex-col justify-between shadow-xl backdrop-blur-md">
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] uppercase tracking-wider font-bold text-slate-400">Risk Assessment</span>
+              <i class="fa-solid fa-gauge-high text-slate-500 text-xs"></i>
+            </div>
+            <div class="mt-3 flex items-baseline gap-1.5">
+              <span id="verdictScore" class="text-4xl font-extrabold font-mono tracking-tight text-white">--</span>
+              <span class="text-slate-500 font-mono text-xs">/ 100</span>
+            </div>
+            <div class="mt-3 flex flex-wrap items-center gap-2">
+              <span id="verdictBadge" class="px-2.5 py-1 text-[10px] font-bold rounded-md uppercase tracking-wide bg-slate-800 text-slate-300 border border-slate-700">--</span>
+              <span id="incidentBadge" class="hidden px-2.5 py-1 text-[10px] font-bold rounded-md uppercase tracking-wide bg-amber-950/80 text-amber-400 border border-amber-800/80">
+                <i class="fa-solid fa-bell mr-1"></i> Incident
+              </span>
+            </div>
+          </div>
+          <p id="verdictSummary" class="text-[10px] text-slate-500 mt-4 border-t border-slate-800/80 pt-2.5 font-mono">
+            Engine: LightGBM Regressor + SHAP
+          </p>
+        </div>
+
+        <!-- Target Domain Forensics -->
+        <div class="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-5 shadow-xl backdrop-blur-md">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-[11px] uppercase tracking-wider font-bold text-slate-400">Target Infrastructure</span>
+            <i class="fa-solid fa-network-wired text-slate-500 text-xs"></i>
+          </div>
+          <div class="space-y-2.5 text-xs">
+            <div>
+              <span class="text-slate-500 text-[11px] block">Domain:</span>
+              <span id="destDomain" class="font-mono text-slate-200 break-all font-semibold">--</span>
+            </div>
+            <div class="flex justify-between items-center pt-2 border-t border-slate-800/60">
+              <span class="text-slate-400">Domain Age:</span>
+              <span id="domainAge" class="font-mono text-slate-200 font-medium">--</span>
+            </div>
+            <div class="flex justify-between items-center">
+              <span class="text-slate-400">SSL Certificate:</span>
+              <span id="sslStatus" class="font-mono font-medium">--</span>
+            </div>
+            <div class="flex justify-between items-center">
+              <span class="text-slate-400">VirusTotal Flags:</span>
+              <span id="vtFlags" class="font-mono font-medium">--</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Brand Detection & Impersonation -->
+        <div class="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-5 shadow-xl backdrop-blur-md">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-[11px] uppercase tracking-wider font-bold text-slate-400">Brand Authentication</span>
+            <i class="fa-solid fa-copyright text-slate-500 text-xs"></i>
+          </div>
+          <div class="space-y-2.5 text-xs">
+            <div>
+              <span class="text-slate-500 text-[11px] block">Detected Logo:</span>
+              <span id="brandLogoName" class="font-mono text-slate-200 font-semibold">--</span>
+            </div>
+            <div class="flex justify-between items-center pt-2 border-t border-slate-800/60">
+              <span class="text-slate-400">Logo Match Conf:</span>
+              <span id="brandLogoConf" class="font-mono font-medium">--</span>
+            </div>
+            <div class="pt-1.5">
+              <span id="brandImpersonationBadge" class="inline-block px-2.5 py-1 rounded-md text-[10px] font-mono uppercase font-bold bg-slate-800 text-slate-400 border border-slate-700">
+                --
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- NLP & Linguistic Triggers -->
+        <div class="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-5 shadow-xl backdrop-blur-md">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-[11px] uppercase tracking-wider font-bold text-slate-400">Linguistic Indicators</span>
+            <i class="fa-solid fa-language text-slate-500 text-xs"></i>
+          </div>
+          <div class="space-y-2.5 text-xs">
+            <div>
+              <span class="text-slate-500 text-[11px] block">RoBERTa Scam Score:</span>
+              <span id="nlpScore" class="font-mono text-slate-200 font-semibold">--</span>
+            </div>
+            <div class="pt-1">
+              <span class="text-slate-400 text-[11px] block mb-1.5">Heuristic Flags:</span>
+              <div id="heuristicTags" class="flex flex-wrap gap-1">--</div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Sandbox Dynamic Forensic Inspection Section -->
+      <section class="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-6 shadow-2xl backdrop-blur-md">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-800/80 pb-4 mb-6 gap-3">
+          <div class="flex items-center gap-3">
+            <div class="h-9 w-9 rounded-xl bg-rose-950/60 border border-rose-800/60 flex items-center justify-center text-rose-500 shadow-inner">
+              <i class="fa-solid fa-desktop text-sm"></i>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold text-white uppercase tracking-wider">Dynamic Landing Page Sandbox</h3>
+              <p class="text-xs text-slate-400">Headless Chromium DOM form introspection &amp; full-page visual telemetry</p>
+            </div>
+          </div>
+          <div id="sandboxStatusPill" class="self-start sm:self-auto text-xs font-mono px-3 py-1 rounded-full border bg-slate-950 text-slate-400 border-slate-800">
+            --
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          
+          <!-- Left: Screenshot Preview Box (5 cols) -->
+          <div class="lg:col-span-5 space-y-2">
+            <span class="text-[11px] text-slate-400 font-bold uppercase tracking-wider block">Rendered Viewport Capture</span>
+            <div class="relative group bg-slate-950 border border-slate-800 rounded-xl overflow-hidden flex items-center justify-center min-h-[260px] max-h-[380px] shadow-inner">
+              <img 
+                id="sandboxScreenshot" 
+                src="" 
+                alt="Landing page snapshot" 
+                class="hidden w-full h-full object-cover object-top hover:opacity-90 transition cursor-zoom-in"
+                onclick="openScreenshotModal()"
+              />
+              <div id="noScreenshotMsg" class="text-xs text-slate-500 italic p-6 text-center">
+                <i class="fa-solid fa-image-slash text-2xl block mb-2 opacity-50"></i>
+                No visual snapshot generated (Target did not contain outbound link or timed out)
+              </div>
+              <button 
+                id="zoomBtn"
+                type="button"
+                onclick="openScreenshotModal()" 
+                class="hidden absolute bottom-3 right-3 bg-slate-900/90 border border-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs backdrop-blur hover:bg-slate-800 items-center gap-1.5 shadow-md transition"
+              >
+                <i class="fa-solid fa-expand text-[10px]"></i> Zoom
+              </button>
+            </div>
+            <p class="text-[10px] text-slate-500 font-mono text-right">Click preview to inspect full-res capture</p>
+          </div>
+
+          <!-- Right: DOM & Harvester Details (7 cols) -->
+          <div class="lg:col-span-7 space-y-4">
+            
+            <!-- Credential & Financial Badges -->
+            <div>
+              <span class="text-[11px] text-slate-400 font-bold uppercase tracking-wider block mb-2">Form &amp; Input Telemetry</span>
+              <div id="harvesterBadgesContainer" class="flex flex-wrap gap-2">
+                <!-- Badges dynamically injected -->
+              </div>
+            </div>
+
+            <!-- Landing Page Metadata Details -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div class="bg-slate-950/80 p-3.5 rounded-xl border border-slate-800/80">
+                <span class="text-slate-500 text-[11px] block mb-1">Page Title (&lt;title&gt;):</span>
+                <p id="sandboxPageTitle" class="font-mono text-slate-200 break-words font-semibold">--</p>
+              </div>
+              <div class="bg-slate-950/80 p-3.5 rounded-xl border border-slate-800/80">
+                <span class="text-slate-500 text-[11px] block mb-1">Resolved Landing URL:</span>
+                <p id="sandboxResolvedUrl" class="font-mono text-slate-200 break-all text-[11px]">--</p>
+              </div>
+            </div>
+
+            <!-- Threat Indicators -->
+            <div>
+              <span class="text-[11px] text-slate-400 font-bold uppercase tracking-wider block mb-2">Sandbox Triggered Indicators</span>
+              <div id="sandboxIndicatorsList" class="flex flex-wrap gap-1.5">
+                <!-- Indicators injected -->
+              </div>
+            </div>
+
+            <!-- DOM Text Sample -->
+            <div>
+              <span class="text-[11px] text-slate-400 font-bold uppercase tracking-wider block mb-1.5">DOM Body Sample (Cleaned Text)</span>
+              <div id="sandboxDomSnippet" class="bg-slate-950/90 p-3.5 rounded-xl border border-slate-800/80 text-[11px] font-mono text-slate-400 max-h-24 overflow-y-auto whitespace-pre-wrap leading-relaxed shadow-inner">
+                --
+              </div>
+            </div>
+
+          </div>
+
+        </div>
+      </section>
+
+      <!-- Main Columns: Forensic Evidence & MITRE Cards -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        
+        <!-- Left Column: Evidence & SHAP Decomposition -->
+        <div class="space-y-6">
+          
+          <!-- SHAP Attribution -->
+          <div class="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-6 shadow-2xl backdrop-blur-md">
+            <h3 class="text-xs font-bold text-white uppercase tracking-wider mb-2 flex items-center gap-2">
+              <i class="fa-solid fa-chart-pie text-rose-500"></i> SHAP Explainability Decomposition
+            </h3>
+            <p class="text-xs text-slate-400 mb-4">
+              Additive score points calculated via LightGBM TreeExplainer.
+            </p>
+            <div id="shapList" class="space-y-2.5">--</div>
+          </div>
+
+          <!-- Pin Extraction Artifacts -->
+          <div class="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-6 shadow-2xl backdrop-blur-md">
+            <h3 class="text-xs font-bold text-white uppercase tracking-wider mb-4 flex items-center gap-2">
+              <i class="fa-solid fa-file-lines text-rose-500"></i> Pin Artifacts &amp; Redirects
+            </h3>
+            <div class="space-y-3.5 text-xs">
+              <div>
+                <span class="text-slate-400 text-[11px] block mb-1">Scraped Pin Title:</span>
+                <p id="artifactTitle" class="bg-slate-950/80 p-3 rounded-xl border border-slate-800/80 text-slate-300 font-mono">--</p>
+              </div>
+              <div>
+                <span class="text-slate-400 text-[11px] block mb-1">OCR Extracted Text (From Media):</span>
+                <p id="artifactOcr" class="bg-slate-950/80 p-3 rounded-xl border border-slate-800/80 text-slate-300 font-mono italic">--</p>
+              </div>
+              <div>
+                <span class="text-slate-400 text-[11px] block mb-1">Redirect Traversal Hops:</span>
+                <div id="redirectHops" class="space-y-1 font-mono text-[11px]">--</div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Right Column: MITRE ATT&CK Framework Mappings -->
+        <div class="space-y-6">
+          <div class="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-6 shadow-2xl backdrop-blur-md">
+            <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-800/80">
+              <h3 class="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                <i class="fa-solid fa-cubes-stacked text-rose-500"></i> MITRE ATT&amp;CK Mapping
+              </h3>
+              <span id="primaryTacticBadge" class="text-[11px] font-mono px-2.5 py-1 rounded-md bg-slate-950 text-slate-300 border border-slate-800">
+                Primary: --
+              </span>
+            </div>
+            
+            <div id="mitreCardsList" class="space-y-4">--</div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Bottom AI Executive Summary Section -->
+      <section class="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-6 shadow-2xl backdrop-blur-md">
+        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-800/80 pb-4 mb-4">
+          <div class="flex items-center gap-3">
+            <div class="h-10 w-10 rounded-xl bg-indigo-950 border border-indigo-700 flex items-center justify-center text-indigo-400 shadow-md">
+              <i class="fa-solid fa-wand-magic-sparkles text-base"></i>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                PinGuard AI Plain-English Summary
+                <span class="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-800">Automated Brief</span>
+              </h3>
+              <p class="text-xs text-slate-400">Executive threat assessment synthesizing all signals</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button 
+              type="button" 
+              onclick="toggleSummaryVisibility()" 
+              id="toggleSummaryBtn" 
+              class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium rounded-xl border border-slate-700 flex items-center gap-2 transition cursor-pointer"
+            >
+              <i class="fa-solid fa-eye" id="toggleSummaryIcon"></i>
+              <span id="toggleSummaryText">Collapse Summary</span>
+            </button>
+            <button 
+              type="button" 
+              onclick="downloadSummaryReport()" 
+              class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl shadow-lg shadow-indigo-950/80 flex items-center gap-2 transition cursor-pointer"
+            >
+              <i class="fa-solid fa-download"></i>
+              <span>Download (.txt)</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="aiSummaryBody" style="display: block;" class="space-y-3">
+          <!-- Bottom line verdict -->
+          <div id="aiSummaryHeadlineBox" class="p-4 rounded-lg border bg-slate-950 flex items-start gap-3">
+            <i id="aiSummaryHeadlineIcon" class="fa-solid fa-shield-check text-emerald-400 text-lg mt-0.5"></i>
+            <div>
+              <span class="font-bold text-slate-400 uppercase font-mono tracking-wider block mb-1 text-[10px]">Executive Verdict</span>
+              <p id="aiSummaryHeadline" class="font-medium text-slate-200 leading-relaxed text-xs">--</p>
+            </div>
+          </div>
+
+          <!-- Findings -->
+          <div class="p-4 rounded-lg border border-slate-800/80 bg-slate-950 text-xs">
+            <span class="font-bold text-slate-400 uppercase font-mono tracking-wider block mb-2 text-[10px]">Key Discoveries</span>
+            <div id="aiSummaryFindingsList" class="space-y-1.5 text-slate-300">
+              <!-- Injected dynamically -->
+            </div>
+          </div>
+
+          <!-- Recommendation -->
+          <div class="p-4 rounded-lg border border-indigo-900/50 bg-indigo-950/20 text-xs flex items-start gap-3">
+            <i class="fa-solid fa-lightbulb text-indigo-400 text-base mt-0.5"></i>
+            <div>
+              <span class="font-bold text-indigo-300 uppercase font-mono text-[10px] block mb-1">Recommended Action</span>
+              <p id="aiSummaryAction" class="text-slate-300 leading-relaxed">--</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+  </main>
+
+  <!-- Screenshot Modal Zoom Dialog -->
+  <div id="screenshotModal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 sm:p-8" onclick="closeScreenshotModal()">
+    <div class="relative max-w-5xl w-full max-h-[90vh] bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl flex flex-col" onclick="event.stopPropagation()">
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900">
+        <span class="text-xs font-mono text-slate-300 flex items-center gap-2">
+          <i class="fa-solid fa-camera text-rose-500"></i> Captured Sandbox Viewport
+        </span>
+        <button onclick="closeScreenshotModal()" class="text-slate-400 hover:text-white px-2.5 py-1 text-xs font-mono rounded-lg hover:bg-slate-800 transition">&times; Close</button>
+      </div>
+      <div class="overflow-auto p-3 bg-slate-950 flex-1">
+        <img id="modalImg" src="" alt="Full resolution snapshot" class="w-full h-auto object-contain rounded-xl" />
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById('scanForm');
+    const pinUrlInput = document.getElementById('pinUrlInput');
+    const scanBtn = document.getElementById('scanBtn');
+    const loadingBox = document.getElementById('loadingBox');
+    const errorBanner = document.getElementById('errorBanner');
+    const errorMessage = document.getElementById('errorMessage');
+    const resultsWorkspace = document.getElementById('resultsWorkspace');
+
+    let currentScreenshotBase64 = null;
+    let latestSummaryReportText = "";
+    let isSummaryOpen = true;
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await startScan();
+    });
+
+    async function startScan() {
+      const pinUrl = pinUrlInput.value.trim();
+      if (!pinUrl) return;
+
+      errorBanner.classList.add('hidden');
+      resultsWorkspace.classList.add('hidden');
+      loadingBox.classList.remove('hidden');
+      scanBtn.disabled = true;
+      scanBtn.classList.add('opacity-50', 'cursor-not-allowed');
+
+      try {
+        const response = await fetch('http://localhost:8000/api/v1/scan', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            pin_url: pinUrl,
+            trigger_auto_incident: true
+          })
+        });
+
+        if (!response.ok) {
+          const errData = await response.json();
+          throw new Error(errData.detail || `Server error: ${response.status}`);
+        }
+
+        const data = await response.json();
+        renderResults(data);
+      } catch (err) {
+        errorMessage.textContent = err.message;
+        errorBanner.classList.remove('hidden');
+      } finally {
+        loadingBox.classList.add('hidden');
+        scanBtn.disabled = false;
+        scanBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+      }
+    }
+
+    function renderResults(data) {
+      const verdict = data.security_verdict;
+      const urlIntel = data.url_threat_report || {};
+      const brand = data.brand_analysis || {};
+      const nlp = data.text_analysis;
+      const sandbox = data.sandbox_evidence || {};
+      const mitre = data.mitre_attack;
+      const meta = data.pin_metadata;
+
+      // 1. Verdict & Score
+      const scoreElem = document.getElementById('verdictScore');
+      const badgeElem = document.getElementById('verdictBadge');
+      const score = Math.round(verdict.risk_score);
+      scoreElem.textContent = score;
+
+      badgeElem.className = 'px-2.5 py-1 text-[10px] font-bold rounded-md uppercase tracking-wide ';
+      if (score >= 80) {
+        scoreElem.className = 'text-4xl font-extrabold font-mono tracking-tight text-rose-500';
+        badgeElem.className += 'bg-rose-950 text-rose-400 border border-rose-800';
+        badgeElem.textContent = 'CRITICAL MALICIOUS';
+      } else if (score >= 60) {
+        scoreElem.className = 'text-4xl font-extrabold font-mono tracking-tight text-orange-500';
+        badgeElem.className += 'bg-orange-950 text-orange-400 border border-orange-800';
+        badgeElem.textContent = 'HIGH RISK';
+      } else if (score >= 35) {
+        scoreElem.className = 'text-4xl font-extrabold font-mono tracking-tight text-amber-400';
+        badgeElem.className += 'bg-amber-950 text-amber-400 border border-amber-800';
+        badgeElem.textContent = 'SUSPICIOUS';
+      } else {
+        scoreElem.className = 'text-4xl font-extrabold font-mono tracking-tight text-emerald-400';
+        badgeElem.className += 'bg-emerald-950 text-emerald-400 border border-emerald-800';
+        badgeElem.textContent = 'BENIGN LOW-RISK';
+      }
+
+      // Incident Badge
+      const incBadge = document.getElementById('incidentBadge');
+      if (data.incident_created) {
+        incBadge.classList.remove('hidden');
+        incBadge.innerHTML = `<i class="fa-solid fa-bell mr-1"></i> ${data.incident_created.incident_id}`;
+      } else {
+        incBadge.classList.add('hidden');
+      }
+
+      // 2. URL Intel
+      document.getElementById('destDomain').textContent = urlIntel.domain || 'None (Internal / Direct)';
+      document.getElementById('domainAge').textContent = urlIntel.domain_age_days !== null ? `${urlIntel.domain_age_days} days` : 'Unknown';
+      
+      const sslElem = document.getElementById('sslStatus');
+      sslElem.textContent = urlIntel.ssl_valid ? 'Valid TLS' : 'Invalid / Expired';
+      sslElem.className = urlIntel.ssl_valid ? 'font-mono text-emerald-400' : 'font-mono text-rose-400 font-semibold';
+
+      const vtElem = document.getElementById('vtFlags');
+      vtElem.textContent = `${urlIntel.vt_malicious_count || 0} Detections`;
+      vtElem.className = (urlIntel.vt_malicious_count > 0) ? 'font-mono text-rose-400 font-semibold' : 'font-mono text-slate-300';
+
+      // 3. Brand Vision
+      document.getElementById('brandLogoName').textContent = brand.brand_detected ? brand.brand_detected.toUpperCase() : 'None';
+      document.getElementById('brandLogoConf').textContent = brand.brand_detected ? `${Math.round(brand.confidence_score * 100)}%` : '--';
+      
+      const brandBadge = document.getElementById('brandImpersonationBadge');
+      if (brand.is_impersonation) {
+        brandBadge.className = 'inline-block px-2.5 py-1 rounded-md text-[10px] font-mono uppercase font-bold bg-rose-950 text-rose-400 border border-rose-800';
+        brandBadge.textContent = 'SPOOF MISMATCH (T1036.007)';
+      } else if (brand.brand_detected) {
+        brandBadge.className = 'inline-block px-2.5 py-1 rounded-md text-[10px] font-mono uppercase font-bold bg-emerald-950 text-emerald-400 border border-emerald-800';
+        brandBadge.textContent = 'AUTHENTIC BRAND DOMAIN';
+      } else {
+        brandBadge.className = 'inline-block px-2.5 py-1 rounded-md text-[10px] font-mono uppercase font-bold bg-slate-950 text-slate-500 border border-slate-800';
+        brandBadge.textContent = 'NO PROTECTED MARKS';
+      }
+
+      // 4. NLP Indicators
+      document.getElementById('nlpScore').textContent = `${nlp.scam_risk_score}/100`;
+      const tagsContainer = document.getElementById('heuristicTags');
+      tagsContainer.innerHTML = '';
+      if (!nlp.matched_heuristics || nlp.matched_heuristics.length === 0) {
+        tagsContainer.innerHTML = '<span class="text-slate-500 text-[11px] italic">None</span>';
+      } else {
+        nlp.matched_heuristics.forEach(h => {
+          const span = document.createElement('span');
+          span.className = 'px-1.5 py-0.5 bg-rose-950/70 border border-rose-800 text-rose-300 font-mono text-[10px] rounded';
+          span.textContent = h;
+          tagsContainer.appendChild(span);
+        });
+      }
+
+      // 5. Sandbox Forensic Evidence
+      const screenshotImg = document.getElementById('sandboxScreenshot');
+      const noScreenshotMsg = document.getElementById('noScreenshotMsg');
+      const zoomBtn = document.getElementById('zoomBtn');
+      const sandboxPill = document.getElementById('sandboxStatusPill');
+
+      if (sandbox.screenshot_base64) {
+        currentScreenshotBase64 = `data:image/png;base64,${sandbox.screenshot_base64}`;
+        screenshotImg.src = currentScreenshotBase64;
+        screenshotImg.classList.remove('hidden');
+        zoomBtn.classList.remove('hidden');
+        zoomBtn.classList.add('flex');
+        noScreenshotMsg.classList.add('hidden');
+      } else {
+        currentScreenshotBase64 = null;
+        screenshotImg.classList.add('hidden');
+        zoomBtn.classList.add('hidden');
+        noScreenshotMsg.classList.remove('hidden');
+      }
+
+      // Badges
+      const badgesBox = document.getElementById('harvesterBadgesContainer');
+      badgesBox.innerHTML = '';
+      
+      let threatFormsCount = 0;
+      if (sandbox.has_password_field) {
+        threatFormsCount++;
+        badgesBox.innerHTML += `
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-rose-950 text-rose-300 border border-rose-800 text-xs font-mono font-bold animate-pulse">
+            <i class="fa-solid fa-key text-rose-500"></i> Password Field Detected (T1056.003)
+          </span>
+        `;
+      }
+      if (sandbox.has_credit_card_field) {
+        threatFormsCount++;
+        badgesBox.innerHTML += `
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-rose-950 text-rose-300 border border-rose-800 text-xs font-mono font-bold animate-pulse">
+            <i class="fa-solid fa-credit-card text-rose-500"></i> Credit Card Capture Detected
+          </span>
+        `;
+      }
+      if (sandbox.has_identity_harvesting_form) {
+        threatFormsCount++;
+        badgesBox.innerHTML += `
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-amber-950 text-amber-300 border border-amber-800 text-xs font-mono font-bold">
+            <i class="fa-solid fa-id-card text-amber-500"></i> PII / Identity Input Field
+          </span>
+        `;
+      }
+      if (sandbox.has_suspicious_iframe) {
+        badgesBox.innerHTML += `
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-800 text-slate-300 border border-slate-700 text-xs font-mono">
+            <i class="fa-solid fa-window-restore text-slate-400"></i> Hidden Iframes Present
+          </span>
+        `;
+      }
+      if (threatFormsCount === 0) {
+        badgesBox.innerHTML = `
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-emerald-950/40 text-emerald-400 border border-emerald-900/50 text-xs font-mono">
+            <i class="fa-solid fa-circle-check"></i> No Credential or Payment Form Elements
+          </span>
+        `;
+        sandboxPill.className = 'text-xs font-mono px-2.5 py-1 rounded border bg-emerald-950/50 border-emerald-800 text-emerald-400';
+        sandboxPill.textContent = 'DOM Clean';
+      } else {
+        sandboxPill.className = 'text-xs font-mono px-2.5 py-1 rounded border bg-rose-950/50 border-rose-800 text-rose-400 font-bold';
+        sandboxPill.textContent = `Harvester Flagged (${threatFormsCount})`;
+      }
+
+      document.getElementById('sandboxPageTitle').textContent = sandbox.page_title || '(No page title discovered)';
+      document.getElementById('sandboxResolvedUrl').textContent = sandbox.final_url || '(Not resolved)';
+
+      // Sandbox Indicators
+      const indContainer = document.getElementById('sandboxIndicatorsList');
+      indContainer.innerHTML = '';
+      if (!sandbox.threat_indicators || sandbox.threat_indicators.length === 0) {
+        indContainer.innerHTML = '<span class="text-slate-500 text-xs italic">No anomalous indicators logged</span>';
+      } else {
+        sandbox.threat_indicators.forEach(ind => {
+          indContainer.innerHTML += `
+            <span class="px-2 py-0.5 bg-slate-950 border border-slate-800 text-slate-400 font-mono text-[10px] rounded">
+              ${ind}
+            </span>
+          `;
+        });
+      }
+
+      document.getElementById('sandboxDomSnippet').textContent = sandbox.dom_text_snippet || '(DOM body empty or blocked)';
+
+      // 6. SHAP Attribution List
+      const shapList = document.getElementById('shapList');
+      shapList.innerHTML = '';
+      if (verdict.top_explanations) {
+        verdict.top_explanations.forEach(exp => {
+          const item = document.createElement('div');
+          const isPositive = exp.risk_impact_points > 0;
+          item.className = 'flex items-start justify-between text-xs p-2.5 rounded bg-slate-950 border border-slate-800/80';
+          item.innerHTML = `
+            <span class="text-slate-300 pr-2">${exp.description}</span>
+            <span class="font-mono font-semibold ${isPositive ? 'text-rose-400' : 'text-emerald-400'} whitespace-nowrap">
+              ${isPositive ? '+' : ''}${exp.risk_impact_points} pts
+            </span>
+          `;
+          shapList.appendChild(item);
+        });
+      }
+
+      // 7. Ingested Artifacts
+      document.getElementById('artifactTitle').textContent = meta.title || '(No title metadata discovered)';
+      document.getElementById('artifactOcr').textContent = meta.ocr_full_text || '(No text discovered in media via OCR)';
+      
+      const hopsList = document.getElementById('redirectHops');
+      hopsList.innerHTML = '';
+      if (meta.redirect_chain && meta.redirect_chain.length > 0) {
+        meta.redirect_chain.forEach((hop, idx) => {
+          hopsList.innerHTML += `
+            <div class="text-slate-400 flex items-center gap-1.5 truncate">
+              <span class="text-rose-500 font-bold">${idx + 1}.</span> 
+              <span class="truncate">${hop}</span>
+            </div>
+          `;
+        });
+      } else {
+        hopsList.innerHTML = '<span class="text-slate-500 italic">Direct link (0 redirects)</span>';
+      }
+
+      // 8. MITRE ATT&CK Cards
+      document.getElementById('primaryTacticBadge').textContent = `Primary Tactic: ${mitre.primary_tactic}`;
+      const cardsList = document.getElementById('mitreCardsList');
+      cardsList.innerHTML = '';
+
+      if (!mitre.mapped_techniques || mitre.mapped_techniques.length === 0) {
+        cardsList.innerHTML = '<p class="text-xs text-slate-500 italic">No malicious techniques correlated with standard ATT&CK matrix.</p>';
+      } else {
+        mitre.mapped_techniques.forEach(t => {
+          const card = document.createElement('div');
+          card.className = 'border border-slate-800 bg-slate-950 p-4 rounded-lg space-y-2';
+          card.innerHTML = `
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="px-1.5 py-0.5 bg-rose-950 text-rose-400 border border-rose-800 font-mono text-[11px] font-bold rounded">
+                  ${t.technique_id}
+                </span>
+                <span class="text-sm font-semibold text-slate-100">${t.technique_name}${t.subtechnique_name ? ': ' + t.subtechnique_name : ''}</span>
+              </div>
+              <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-400">${t.tactic}</span>
+            </div>
+            <p class="text-xs text-slate-300"><span class="text-slate-500 font-semibold">Evidence:</span> ${t.triggering_evidence}</p>
+            <div class="text-xs text-emerald-400 bg-emerald-950/20 border border-emerald-900/40 p-2 rounded">
+              <i class="fa-solid fa-shield-virus mr-1"></i> <span class="font-semibold">Recommended Mitigation:</span> ${t.mitigation_guidance}
+            </div>
+          `;
+          cardsList.appendChild(card);
+        });
+      }
+
+      // 9. Render Executive Summary
+      updateSummaryUI(data.ai_summary, verdict.risk_score);
+
+      resultsWorkspace.classList.remove('hidden');
+    }
+
+    function toggleSummaryVisibility() {
+      const body = document.getElementById('aiSummaryBody');
+      const text = document.getElementById('toggleSummaryText');
+      const icon = document.getElementById('toggleSummaryIcon');
+
+      if (!body) return;
+
+      if (body.style.display === "none") {
+        body.style.display = "block";
+        if (text) text.textContent = "Collapse Summary";
+        if (icon) icon.className = "fa-solid fa-eye";
+        isSummaryOpen = true;
+      } else {
+        body.style.display = "none";
+        if (text) text.textContent = "Expand Summary";
+        if (icon) icon.className = "fa-solid fa-eye-slash";
+        isSummaryOpen = false;
+      }
+    }
+
+    function downloadSummaryReport() {
+      if (!latestSummaryReportText || latestSummaryReportText.trim() === "") {
+        alert("No summary available to download. Please run a scan first.");
+        return;
+      }
+      const blob = new Blob([latestSummaryReportText], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `PinGuard_Threat_Report_${Date.now()}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function clearDashboard() {
+      const input = document.getElementById('pinUrlInput');
+      if (input) input.value = '';
+
+      if (resultsWorkspace) resultsWorkspace.classList.add('hidden');
+      if (errorBanner) errorBanner.classList.add('hidden');
+      if (loadingBox) loadingBox.classList.add('hidden');
+
+      const findingsList = document.getElementById('aiSummaryFindingsList');
+      if (findingsList) findingsList.innerHTML = '';
+
+      const headlineEl = document.getElementById('aiSummaryHeadline');
+      if (headlineEl) headlineEl.textContent = '--';
+
+      const actionEl = document.getElementById('aiSummaryAction');
+      if (actionEl) actionEl.textContent = '--';
+
+      latestSummaryReportText = "";
+
+      if (scanBtn) {
+        scanBtn.disabled = false;
+        scanBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+      }
+
+      console.log("[*] Dashboard cleared.");
+    }
+
+    function updateSummaryUI(aiSummary, riskScore) {
+      if (!aiSummary) return;
+
+      latestSummaryReportText = aiSummary.full_text_report || "";
+
+      // Render Headline
+      const headlineEl = document.getElementById('aiSummaryHeadline');
+      const headlineBox = document.getElementById('aiSummaryHeadlineBox');
+      const headlineIcon = document.getElementById('aiSummaryHeadlineIcon');
+      if (headlineEl) headlineEl.textContent = aiSummary.headline || "Scan Complete.";
+
+      const score = Number(riskScore) || 0;
+      if (headlineBox && headlineIcon) {
+        if (score >= 60) {
+          headlineBox.className = 'p-4 rounded-lg border bg-rose-950/40 border-rose-800 text-rose-200 flex items-start gap-3';
+          headlineIcon.className = 'fa-solid fa-triangle-exclamation text-rose-400 text-base mt-0.5';
+        } else if (score >= 35) {
+          headlineBox.className = 'p-4 rounded-lg border bg-amber-950/40 border-amber-800 text-amber-200 flex items-start gap-3';
+          headlineIcon.className = 'fa-solid fa-circle-exclamation text-amber-400 text-base mt-0.5';
+        } else {
+          headlineBox.className = 'p-4 rounded-lg border bg-emerald-950/40 border-emerald-800 text-emerald-200 flex items-start gap-3';
+          headlineIcon.className = 'fa-solid fa-shield-check text-emerald-400 text-base mt-0.5';
+        }
+      }
+
+      // Render Findings
+      const findingsList = document.getElementById('aiSummaryFindingsList');
+      if (findingsList) {
+        findingsList.innerHTML = '';
+        if (Array.isArray(aiSummary.findings) && aiSummary.findings.length > 0) {
+          aiSummary.findings.forEach(f => {
+            const item = document.createElement('div');
+            item.className = 'flex items-start gap-2';
+            item.innerHTML = `<span class="text-indigo-400 font-bold">•</span><span>${f.replace(/^•\s*/, '')}</span>`;
+            findingsList.appendChild(item);
+          });
+        }
+      }
+
+      // Render Action
+      const actionEl = document.getElementById('aiSummaryAction');
+      if (actionEl) actionEl.textContent = aiSummary.recommended_action || "Standard caution advised.";
+
+      const body = document.getElementById('aiSummaryBody');
+      if (body) body.style.display = 'block';
+    }
+
+    function openScreenshotModal() {
+      if (!currentScreenshotBase64) return;
+      document.getElementById('modalImg').src = currentScreenshotBase64;
+      document.getElementById('screenshotModal').classList.remove('hidden');
+    }
+
+    function closeScreenshotModal() {
+      document.getElementById('screenshotModal').classList.add('hidden');
+    }
+  </script>
+</body>
+</html>

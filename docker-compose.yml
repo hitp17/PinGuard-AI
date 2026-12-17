@@ -1,0 +1,45 @@
+services:
+  pinguard-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: pinguard_api_engine
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - VT_API_KEY=${VT_API_KEY:-}
+      - DATABASE_URL=sqlite:////app/data/pinguard.db
+    volumes:
+      # Persistent database storage
+      - pinguard_data:/app/data
+      # Full-page screenshots captured during dynamic sandboxing
+      - pinguard_screenshots:/app/sandbox_artifacts
+      # Machine learning model weight caches (RoBERTa, EasyOCR, PyTorch)
+      - pinguard_model_cache:/app/models
+      # Brand logo templates
+      - ./brand_templates:/app/brand_templates
+      # Active learning feedback dataset file
+      - ./feedback_dataset.jsonl:/app/feedback_dataset.jsonl
+    deploy:
+      resources:
+        limits:
+          cpus: '4.0'
+          memory: 6G
+        reservations:
+          cpus: '1.0'
+          memory: 2G
+    healthcheck:
+      test: ["CMD-SHELL", "python -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:8000/api/v1/incidents\")'"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+volumes:
+  pinguard_data:
+    name: pinguard_db_volume
+  pinguard_screenshots:
+    name: pinguard_screenshots_volume
+  pinguard_model_cache:
+    name: pinguard_model_cache_volume

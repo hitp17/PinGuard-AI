@@ -1,0 +1,10 @@
+.env
+.env.*
+pinguard.db
+pinguard_tree.txt
+25MDFCSR010.pdf
+Automation_notes.docx
+PinGuard_AI_Automated_Threat_Inspection.pptx
+sandbox_artifacts/
+__pycache__/
+*.py[cod]
